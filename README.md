@@ -73,3 +73,6 @@ The tests mock Groq and gTTS, so they run offline and cost nothing. They cover s
 ## License
 
 MIT
+
+## Author
+MOHD MUDABBIR ARAFAT
