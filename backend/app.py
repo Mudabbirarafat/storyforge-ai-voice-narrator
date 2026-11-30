@@ -1,6 +1,7 @@
 import logging
 import os
 import re
+import time
 import uuid
 from typing import Literal
 
@@ -16,6 +17,7 @@ logger = logging.getLogger(__name__)
 
 STORY_MODEL = os.environ.get("STORY_MODEL", "llama-3.3-70b-versatile")
 TRANSCRIBE_MODEL = os.environ.get("TRANSCRIBE_MODEL", "whisper-large-v3-turbo")
+AUDIO_TTL_SECONDS = 24 * 60 * 60
 MAX_AUDIO_BYTES = 10 * 1024 * 1024  # 10 MB is plenty for a spoken keyword
 TARGET_WORDS = {"short": 180, "medium": 320, "long": 550}
 
@@ -108,7 +110,21 @@ def write_story(client: Groq, prompt: str) -> str:
     return response.choices[0].message.content.strip()
 
 
+def remove_expired_audio() -> None:
+    cutoff = time.time() - AUDIO_TTL_SECONDS
+    with os.scandir(OUTPUT_DIR) as files:
+        for entry in files:
+            if not AUDIO_NAME.fullmatch(entry.name):
+                continue
+            try:
+                if entry.is_file(follow_symlinks=False) and entry.stat().st_mtime < cutoff:
+                    os.unlink(entry.path)
+            except FileNotFoundError:
+                continue
+
+
 def narrate(text: str, filepath: str) -> None:
+    remove_expired_audio()
     gTTS(text=text, lang="en").save(filepath)
 
 
@@ -149,7 +165,11 @@ async def serve_audio(filename: str):
     if not AUDIO_NAME.match(filename):
         raise HTTPException(status_code=404, detail="Audio not found")
     path = os.path.join(OUTPUT_DIR, filename)
-    if not os.path.exists(path):
+    try:
+        expired = os.path.getmtime(path) < time.time() - AUDIO_TTL_SECONDS
+    except FileNotFoundError:
+        expired = True
+    if expired:
         raise HTTPException(status_code=404, detail="Audio not found")
     return FileResponse(path, media_type="audio/mpeg", filename=filename)
 
