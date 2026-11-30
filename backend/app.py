@@ -55,7 +55,8 @@ class StoryRequest(BaseModel):
 @app.post("/transcribe")
 async def transcribe(file: UploadFile = File(...)):
     client = require_llm()
-    audio = await file.read()
+    # Read one extra byte to detect oversized uploads without loading the entire file.
+    audio = await file.read(MAX_AUDIO_BYTES + 1)
     if not audio:
         raise HTTPException(status_code=400, detail="Empty audio upload")
     if len(audio) > MAX_AUDIO_BYTES:
