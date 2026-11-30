@@ -1,5 +1,6 @@
 """API tests with Groq and gTTS mocked, so they run offline and for free."""
 import os
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -80,6 +81,24 @@ def test_transcribe_reads_only_up_to_the_upload_limit(client, monkeypatch):
 @pytest.mark.parametrize("name", ["..%2Fapp.py", "notes.txt", "abc.mp3"])
 def test_audio_route_only_serves_generated_files(client, name):
     assert client.get(f"/audio/{name}").status_code == 404
+
+
+def test_expired_audio_is_not_served_and_can_be_removed(client, tmp_path):
+    expired = tmp_path / ("a" * 32 + ".mp3")
+    fresh = tmp_path / ("b" * 32 + ".mp3")
+    unrelated = tmp_path / "notes.txt"
+    for path in (expired, fresh, unrelated):
+        path.write_bytes(b"sample")
+    old = time.time() - storyforge.AUDIO_TTL_SECONDS - 60
+    for path in (expired, unrelated):
+        os.utime(path, (old, old))
+
+    assert client.get(f"/audio/{expired.name}").status_code == 404
+    assert client.get(f"/audio/{fresh.name}").status_code == 200
+    storyforge.remove_expired_audio()
+    assert not expired.exists()
+    assert fresh.exists()
+    assert unrelated.exists()
 
 
 def test_missing_api_key_returns_503(monkeypatch):
