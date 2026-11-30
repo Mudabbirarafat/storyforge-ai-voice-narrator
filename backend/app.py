@@ -1,3 +1,4 @@
+import logging
 import os
 import re
 import uuid
@@ -10,6 +11,8 @@ from fastapi.responses import FileResponse
 from gtts import gTTS
 from groq import Groq
 from pydantic import BaseModel, Field
+
+logger = logging.getLogger(__name__)
 
 STORY_MODEL = os.environ.get("STORY_MODEL", "llama-3.3-70b-versatile")
 TRANSCRIBE_MODEL = os.environ.get("TRANSCRIBE_MODEL", "whisper-large-v3-turbo")
@@ -68,8 +71,9 @@ async def transcribe(file: UploadFile = File(...)):
             file=(file.filename or "recording.webm", audio),
             model=TRANSCRIBE_MODEL,
         )
-    except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Transcription failed: {e}")
+    except Exception as exc:
+        logger.exception("Transcription failed")
+        raise HTTPException(status_code=502, detail="Transcription failed") from exc
 
     return {"text": result.text.strip()}
 
@@ -122,14 +126,16 @@ async def generate_story(req: StoryRequest):
     # to keep the server responsive while a story is being generated.
     try:
         story_text = await run_in_threadpool(write_story, client, build_prompt(keyword, req.length))
-    except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Story generation failed: {e}")
+    except Exception as exc:
+        logger.exception("Story generation failed")
+        raise HTTPException(status_code=502, detail="Story generation failed") from exc
 
     filename = f"{uuid.uuid4().hex}.mp3"
     try:
         await run_in_threadpool(narrate, story_text, os.path.join(OUTPUT_DIR, filename))
-    except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Text-to-speech failed: {e}")
+    except Exception as exc:
+        logger.exception("Text-to-speech failed")
+        raise HTTPException(status_code=502, detail="Text-to-speech failed") from exc
 
     return {"mp3_url": f"/audio/{filename}", "story": story_text}
 
