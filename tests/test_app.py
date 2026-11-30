@@ -101,6 +101,20 @@ def test_expired_audio_is_not_served_and_can_be_removed(client, tmp_path):
     assert unrelated.exists()
 
 
+def test_transcription_provider_errors_hide_internal_details(client, monkeypatch):
+    def fail_transcription(**kwargs):
+        raise RuntimeError("internal provider diagnostic")
+
+    monkeypatch.setattr(
+        storyforge.groq_client.audio.transcriptions, "create", fail_transcription
+    )
+    response = client.post(
+        "/transcribe", files={"file": ("recording.webm", b"audio", "audio/webm")}
+    )
+    assert response.status_code == 502
+    assert response.json() == {"detail": "Transcription failed"}
+
+
 def test_missing_api_key_returns_503(monkeypatch):
     monkeypatch.setattr(storyforge, "groq_client", None)
     res = TestClient(storyforge.app).post("/generate_story", json={"keyword": "dragon"})
