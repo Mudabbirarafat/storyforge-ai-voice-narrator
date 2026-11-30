@@ -55,6 +55,28 @@ def test_transcribe_rejects_empty_upload(client):
     assert res.status_code == 400
 
 
+def test_transcribe_reads_only_up_to_the_upload_limit(client, monkeypatch):
+    from starlette.datastructures import UploadFile
+
+    read_sizes = []
+    original_read = UploadFile.read
+
+    async def read_upload(upload, size=-1):
+        read_sizes.append(size)
+        return await original_read(upload, size)
+
+    monkeypatch.setattr(UploadFile, "read", read_upload)
+    monkeypatch.setattr(storyforge, "MAX_AUDIO_BYTES", 4)
+
+    for payload, status in [(b"1234", 200), (b"12345678", 413)]:
+        response = client.post(
+            "/transcribe", files={"file": ("recording.webm", payload, "audio/webm")}
+        )
+        assert response.status_code == status
+
+    assert read_sizes == [5, 5]
+
+
 @pytest.mark.parametrize("name", ["..%2Fapp.py", "notes.txt", "abc.mp3"])
 def test_audio_route_only_serves_generated_files(client, name):
     assert client.get(f"/audio/{name}").status_code == 404
