@@ -25,6 +25,10 @@ Say or type a keyword, and StoryForge writes a short story about it with an LLM 
 - **Text-to-speech:** gTTS, saved as MP3 and streamed to a custom audio player.
 - The Groq and gTTS clients are blocking, so the endpoints run them in a thread pool to keep the server responsive under concurrent requests.
 
+## Audio retention
+
+Generated MP3 links expire after 24 hours. The next successful narration attempt cleans up expired MP3s from local storage. Save any audio you want to keep before its link expires.
+
 ## API
 
 | Method | Path | Body | Returns |
