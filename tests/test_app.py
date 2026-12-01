@@ -115,6 +115,23 @@ def test_transcription_provider_errors_hide_internal_details(client, monkeypatch
     assert response.json() == {"detail": "Transcription failed"}
 
 
+def test_failed_narration_does_not_leave_a_partial_file(monkeypatch, tmp_path):
+    class FailingVoice:
+        def __init__(self, **kwargs):
+            pass
+
+        def save(self, path):
+            with open(path, "wb") as audio:
+                audio.write(b"partial audio")
+            raise RuntimeError("voice request failed")
+
+    monkeypatch.setattr(storyforge, "gTTS", FailingVoice)
+    monkeypatch.setattr(storyforge, "OUTPUT_DIR", str(tmp_path))
+    with pytest.raises(RuntimeError):
+        storyforge.narrate("story", str(tmp_path / ("a" * 32 + ".mp3")))
+    assert list(tmp_path.iterdir()) == []
+
+
 def test_missing_api_key_returns_503(monkeypatch):
     monkeypatch.setattr(storyforge, "groq_client", None)
     res = TestClient(storyforge.app).post("/generate_story", json={"keyword": "dragon"})

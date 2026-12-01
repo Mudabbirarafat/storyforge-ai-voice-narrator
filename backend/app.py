@@ -125,7 +125,13 @@ def remove_expired_audio() -> None:
 
 def narrate(text: str, filepath: str) -> None:
     remove_expired_audio()
-    gTTS(text=text, lang="en").save(filepath)
+    temporary = filepath + ".part"
+    try:
+        gTTS(text=text, lang="en", timeout=(5, 30)).save(temporary)
+        os.replace(temporary, filepath)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
 
 
 # -----------------------------
