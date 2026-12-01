@@ -365,7 +365,7 @@
     if (!keyword) { log.textContent = '⚠️ Please type or record a keyword first.'; return; }
     log.textContent = `✨ Generating story about: "${keyword}" — this may take a few seconds...`;
     // Disable buttons while generating
-    sendBtn.disabled = true; micBtn.style.pointerEvents = 'none';
+    sendBtn.disabled = true; micBtn.disabled = true;
     try {
       const payload = { keyword: keyword, length: lengthSelect.value };
       const res = await fetch('/generate_story', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
@@ -380,27 +380,32 @@
       // show player and autoplay
       playerBox.style.display = 'flex';
       audioEl.src = audioUrl;
-      audioEl.play();
-      playBtn.textContent = '⏸';
+      await playAudio();
     } catch (err) {
       console.error(err);
       log.textContent = '❌ Story generation failed: ' + (err.message || err);
       playerBox.style.display = 'none';
     } finally {
-      sendBtn.disabled = false; micBtn.style.pointerEvents = '';
+      sendBtn.disabled = false; micBtn.disabled = false;
     }
   });
 
+  async function playAudio() {
+    try {
+      await audioEl.play();
+      log.textContent = '📖 Story generated. Playing...';
+    } catch {
+      log.textContent = '📖 Story is ready. Press Play to listen or download the audio.';
+    }
+  }
+
   // Player controls
   playBtn.addEventListener('click', () => {
-    if (audioEl.paused) {
-      audioEl.play();
-      playBtn.textContent = '⏸';
-    } else {
-      audioEl.pause();
-      playBtn.textContent = '▶';
-    }
+    if (audioEl.paused) void playAudio();
+    else audioEl.pause();
   });
+  audioEl.addEventListener('play', () => playBtn.textContent = '⏸');
+  audioEl.addEventListener('pause', () => playBtn.textContent = '▶');
 
   audioEl.addEventListener('timeupdate', () => {
     if (audioEl.duration) {
