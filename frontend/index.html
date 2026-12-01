@@ -327,17 +327,19 @@
           stream.getTracks().forEach(track => track.stop());
           if (!isRecording) return;
           setRecording(false);
-          const blob = new Blob(audioChunks, { type: 'audio/webm' });
+          const mime = mediaRecorder.mimeType || audioChunks[0]?.type || 'audio/webm';
+          const blob = new Blob(audioChunks, { type: mime });
           // Send to /transcribe
           const form = new FormData();
-          form.append('file', blob, 'recording.webm');
+          const extension = mime.includes('mp4') ? 'mp4' : mime.includes('ogg') ? 'ogg' : 'webm';
+          form.append('file', blob, 'recording.' + extension);
           try {
             const res = await fetch('/transcribe', { method:'POST', body: form });
             const data = await res.json();
-            manualInput.value = data.text || '';
+            if (!res.ok) throw new Error(data.detail || 'Transcription failed');
+            if (data.text) manualInput.value = data.text;
             log.textContent = data.text ? ('📝 Transcribed: ' + data.text) : '⚠️ No transcription. Please type keyword or try again.';
           } catch (err){
-            manualInput.value = '';
             log.textContent = '⚠️ Transcription failed. Type a keyword and press Generate Story.';
           } finally {
             micBtn.disabled = false;
