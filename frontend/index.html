@@ -304,13 +304,28 @@
   // Start/stop recording
   micBtn.addEventListener('click', async () => {
     if (!isRecording) {
+      micBtn.disabled = true;
+      sendBtn.disabled = true;
+      let stream;
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
         mediaRecorder = new MediaRecorder(stream);
         audioChunks = [];
         mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
-        mediaRecorder.onstart = () => setRecording(true);
+        mediaRecorder.onstart = () => {
+          setRecording(true);
+          micBtn.disabled = false;
+        };
+        mediaRecorder.onerror = () => {
+          stream.getTracks().forEach(track => track.stop());
+          setRecording(false);
+          micBtn.disabled = false;
+          sendBtn.disabled = false;
+          log.textContent = 'Recording stopped unexpectedly. Please try again.';
+        };
         mediaRecorder.onstop = async () => {
+          stream.getTracks().forEach(track => track.stop());
+          if (!isRecording) return;
           setRecording(false);
           const blob = new Blob(audioChunks, { type: 'audio/webm' });
           // Send to /transcribe
@@ -324,14 +339,20 @@
           } catch (err){
             manualInput.value = '';
             log.textContent = '⚠️ Transcription failed. Type a keyword and press Generate Story.';
+          } finally {
+            micBtn.disabled = false;
+            sendBtn.disabled = false;
           }
         };
         mediaRecorder.start();
       } catch(e){
+        stream?.getTracks().forEach(track => track.stop());
+        micBtn.disabled = false;
+        sendBtn.disabled = false;
         log.textContent = '⚠️ Microphone access denied or not available.';
       }
     } else {
-      // stop
+      micBtn.disabled = true;
       mediaRecorder.stop();
     }
   });
